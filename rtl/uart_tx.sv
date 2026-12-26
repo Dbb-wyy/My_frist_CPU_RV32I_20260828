@@ -57,6 +57,9 @@ module uart_tx #(
     localparam integer BAUD_CNT_WIDTH =
         (CLKS_PER_BIT <= 1) ? 1 : $clog2(CLKS_PER_BIT);
 
+    localparam logic [BAUD_CNT_WIDTH-1:0] LAST_COUNT =
+        BAUD_CNT_WIDTH'(CLKS_PER_BIT - 1);
+
     //-------------------------------------------------------------------------
     // 发送状态机状态定义
     //-------------------------------------------------------------------------
@@ -151,7 +154,7 @@ module uart_tx #(
                 // START：维持起始位低电平整整一个 bit 周期。
                 //-------------------------------------------------------------
                 ST_START: begin
-                    if (baud_cnt == CLKS_PER_BIT - 1) begin
+                    if (baud_cnt == LAST_COUNT) begin
                         // 起始位结束，开始发送 bit 0（最低有效位）。
                         baud_cnt  <= '0;
                         bit_index <= 3'd0;
@@ -166,7 +169,7 @@ module uart_tx #(
                 // DATA：LSB first，依次发送 shift_reg[0] 到 shift_reg[7]。
                 //-------------------------------------------------------------
                 ST_DATA: begin
-                    if (baud_cnt == CLKS_PER_BIT - 1) begin
+                    if (baud_cnt == LAST_COUNT) begin
                         // 当前数据位的周期已经结束。
                         baud_cnt <= '0;
 
@@ -194,7 +197,7 @@ module uart_tx #(
                 ST_STOP: begin
                     tx <= 1'b1;
 
-                    if (baud_cnt == CLKS_PER_BIT - 1) begin
+                    if (baud_cnt == LAST_COUNT) begin
                         // 整个帧（起始位 + 8 数据位 + 停止位）已经发送完成。
                         baud_cnt <= '0;
                         state    <= ST_IDLE;

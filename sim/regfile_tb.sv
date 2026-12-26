@@ -56,9 +56,9 @@ module regfile_tb;
         rd   = 5'd0;
         wd   = 32'd0;
 
-        // 等待复位稳定
-        @(posedge clk);
-        @(posedge clk);
+        // 在下降沿驱动信号，避开寄存器堆的写入沿
+        @(negedge clk);
+        @(negedge clk);
      
         $display("========== RegFile Testbench Start ==========");
 
@@ -74,11 +74,11 @@ module regfile_tb;
         // ========================================
         // Test 2: 写入 x0 应被忽略
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd0;
         wd = 32'hDEADBEEF;
-        @(posedge clk);  // 等待写入生效
+        @(negedge clk);  // 等待写入生效
         we = 1'b0;
         rs1 = 5'd0;
         #1;
@@ -87,11 +87,11 @@ module regfile_tb;
         // ========================================
         // Test 3: 正常写入 x1 并读出
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd1;
         wd = 32'h12345678;
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
         rs1 = 5'd1;
         #1;
@@ -100,11 +100,11 @@ module regfile_tb;
         // ========================================
         // Test 4: 正常写入 x15 并读出
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd15;
         wd = 32'hA5A5A5A5;
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
         rs1 = 5'd15;
         #1;
@@ -114,11 +114,11 @@ module regfile_tb;
         // Test 5: 双端口同时读
         // ========================================
         // 先写入 x2
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd2;
         wd = 32'hCAFEBABE;
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
 
         rs1 = 5'd1;  // x1 = 0x12345678
@@ -131,19 +131,19 @@ module regfile_tb;
         // Test 6: we=0 时写入不应生效
         // ========================================
         // 先写入 x3 一个已知值
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd3;
         wd = 32'hAAAA5555;
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
         
         // 尝试在 we=0 时写入新值
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
         rd = 5'd3;
         wd = 32'hFFFFFFFF;
-        @(posedge clk);
+        @(negedge clk);
         rs1 = 5'd3;
         #1;
         check("write disabled, x3 keeps old value", rs1_data, 32'hAAAA5555);
@@ -151,13 +151,13 @@ module regfile_tb;
         // ========================================
         // Test 7: 覆盖写入（写两次同一寄存器）
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd4;
         wd = 32'h11111111;
-        @(posedge clk);
+        @(negedge clk);
         wd = 32'h22222222;  // 覆盖写入
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
         rs1 = 5'd4;
         #1;
@@ -166,14 +166,14 @@ module regfile_tb;
         // ========================================
         // Test 8: 边界值写入（全 1 和全 0）
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd5;
         wd = 32'hFFFFFFFF;
-        @(posedge clk);
+        @(negedge clk);
         rd = 5'd6;
         wd = 32'h00000000;
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
 
         rs1 = 5'd5;
@@ -187,6 +187,10 @@ module regfile_tb;
         // ========================================
         rs1 = 5'd31;  // x31 从未写入
         #1;
+`ifdef VERILATOR
+        // 两态仿真无法观察 X。四态 XSim 仍执行原有检查。
+        $display("[SKIP] uninitialized X check requires a four-state simulator");
+`else
         if ($isunknown(rs1_data)) begin
             pass_count++;
             $display("[PASS] x31 uninitialized read is X");
@@ -194,16 +198,17 @@ module regfile_tb;
             fail_count++;
             $display("[FAIL] x31 uninitialized read: got %h, expected X", rs1_data);
         end
+`endif
 
         // ========================================
         // Test 10: 写后立即读同一寄存器（同周期）
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         rd = 5'd7;
         wd = 32'hABCDEF01;
         rs1 = 5'd7;  
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b0;
         #1;
         check("x7 write-then-read", rs1_data, 32'hABCDEF01);
@@ -211,12 +216,12 @@ module regfile_tb;
         // ========================================
         // Test 11: 连续写入多个寄存器后批量读出
         // ========================================
-        @(posedge clk);
+        @(negedge clk);
         we = 1'b1;
         for (int i = 8; i < 16; i++) begin
             rd = i[4:0];
             wd = i * 32'd100;
-            @(posedge clk);
+            @(negedge clk);
         end
         we = 1'b0;
 
@@ -235,7 +240,7 @@ module regfile_tb;
         if (fail_count == 0)
             $display("  *** ALL TESTS PASSED ***");
         else
-            $display("  *** SOME TESTS FAILED ***");
+            $fatal(1, "%0d checks failed", fail_count);
         $display("==========================================");
 
         $finish;

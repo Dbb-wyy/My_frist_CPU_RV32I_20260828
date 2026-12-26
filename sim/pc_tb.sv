@@ -25,7 +25,7 @@ module pc_tb;
         if (pc === expected) begin
             $display("[PASS] %s, pc = %h", msg, pc);
         end else begin
-            $error("[FAIL] %s, expected pc = %h, actual pc = %h", msg, expected, pc);
+            $fatal(1, "[FAIL] %s, expected pc = %h, actual pc = %h", msg, expected, pc);
         end
     endtask
 
@@ -83,14 +83,7 @@ module pc_tb;
     // 超时保护
     initial begin
         #1000;
-        $display("--- Timeout ---");
-        $finish;
-    end
-
-    // 波形输出（仿真时可用）
-    initial begin
-        $dumpfile("pc_tb.vcd");
-        $dumpvars(0, pc_tb);
+        $fatal(1, "PC test timeout");
     end
 
 endmodule

@@ -61,6 +61,7 @@ module datapath (
     output logic [31:0] dmem_addr,
     output logic [31:0] dmem_wdata,
     input  logic [31:0] dmem_rdata,
+    output logic        dmem_re,
     output logic        dmem_we,
     output logic [ 3:0] dmem_be
 );
@@ -87,8 +88,6 @@ module datapath (
 
     // ---------- Branch / Jump ----------
     logic [31:0] branch_target;
-    logic [31:0] jal_target;
-    logic [31:0] jalr_target;
     logic        branch_taken;
 
     // ---------- Memory ----------
@@ -122,7 +121,7 @@ module datapath (
     //==========================================================
     regfile u_regfile (
         .clk     (clk),
-        .we      (reg_write),
+        .we      (reg_write && !rst),
         .rs1     (rs1),
         .rs2     (rs2),
         .rd      (rd),
@@ -167,58 +166,27 @@ module datapath (
     );
 
     //==========================================================
-    // Branch comparator
-    // 不用ALU的zero/slt结果。
+    // 分支复用 ALU 的 SUB / SLT / SLTU 结果，同时计算 PC 相对地址。
     //==========================================================
     always_comb begin
-        branch_taken = 1'b0;
-        if (branch) begin
-            case (branch_type)
-                BR_EQ: branch_taken = (rs1_data == rs2_data);
-                BR_NE: branch_taken = (rs1_data != rs2_data);
-                BR_LT: branch_taken = ($signed(rs1_data) < $signed(rs2_data));
-                BR_GE: branch_taken = ($signed(rs1_data) >= $signed(rs2_data));
-                BR_LTU: branch_taken = (rs1_data < rs2_data);
-                BR_GEU: branch_taken = (rs1_data >= rs2_data);
-                default: branch_taken = 1'b0;
-            endcase
-        end
+        case (branch_type)
+            BR_EQ:         branch_taken = alu_zero;
+            BR_NE:         branch_taken = !alu_zero;
+            BR_LT, BR_LTU: branch_taken = alu_result[0];
+            BR_GE, BR_GEU: branch_taken = !alu_result[0];
+            default:       branch_taken = 1'b0;
+        endcase
     end
-
-    //==========================================================
-    // Branch / Jump targets
-    //==========================================================
-    // Branch target:
-    //     PC + B-immediate
-    // JAL target:
-    //     PC + J-immediate
-    // JALR target:
-    //     (rs1 + I-immediate) & ~1
-    // imm 具体格式已经由controller->imm_gen决定。
     assign branch_target = pc + imm;
-    assign jal_target = pc + imm;
-    assign jalr_target = (rs1_data + imm) & 32'hFFFF_FFFE;
 
-    //==========================================================
-    // Next PC
-    // Priority:
-    //     JAL/JALR
-    //     Branch taken
-    //     PC + 4
-    //==========================================================
+    // JAL 用 PC + imm，JALR 用 rs1 + imm。两者由控制器选择 ALU 输入，
+    // JALR 还需清掉最低位（JAL 的目标本身就是偶地址）。
     always_comb begin
         pc_next = pc_plus_4;
-        if (jump) begin
-            if (alu_a_sel == ALU_A_RS1) begin
-                // JALR
-                pc_next = jalr_target;
-            end else begin
-                // JAL
-                pc_next = jal_target;
-            end
-        end else if (branch && branch_taken) begin
+        if (jump)
+            pc_next = {alu_result[31:1], 1'b0};
+        else if (branch && branch_taken)
             pc_next = branch_target;
-        end
     end
 
     //==========================================================
@@ -232,11 +200,15 @@ module datapath (
     //     byte enable
     //==========================================================
     assign dmem_addr = alu_result;
-    assign dmem_we   = mem_write;
+    assign dmem_re   = mem_read && !rst &&
+                       (mem_size == MEM_BYTE ||
+                        (mem_size == MEM_HALF && !alu_result[0]) ||
+                        (mem_size == MEM_WORD && alu_result[1:0] == 0));
+    assign dmem_we   = |dmem_be;  // 复位和未对齐写均不发出写使能
     always_comb begin
         dmem_wdata = 32'b0;
         dmem_be    = 4'b0000;
-        if (mem_write) begin
+        if (mem_write && !rst) begin
             case (mem_size)
                 //==================================================
                 // SB

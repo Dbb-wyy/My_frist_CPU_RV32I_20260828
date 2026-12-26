@@ -1,0 +1,34 @@
+# Vivado 工程自动生成目录
+.Xil/
+*.cache/
+*.hw/
+*.ip_user_files/
+*.sim/
+*.srcs/
+*.runs/
+*.gen/
+
+# Vivado/仿真运行生成文件
+*.jou
+*.log
+*.pb
+*.wdb
+*.vcd
+*.wcfg
+*.lpr
+*.bit
+*.bin
+*.dcp
+*.rpt
+*.backup
+*.bak
+*.str
+repo/
+
+# 保留开发计划和程序原件，重建产物单独存放
+/Plan/*
+!/Plan/plan_dev.md
+/build/
+/obj_dir/
+/core
+/core.*

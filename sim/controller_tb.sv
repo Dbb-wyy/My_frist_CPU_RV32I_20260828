@@ -87,6 +87,8 @@ module controller_tb;
     //==========================================================
     // 主测试流程
     //==========================================================
+    // check 统一用 32 位接收已知宽度的控制量，允许无符号零扩展。
+    /* verilator lint_off WIDTH */
     initial begin
         $display("========== Controller Testbench Start ==========");
 
@@ -304,10 +306,11 @@ module controller_tb;
         if (fail_count == 0)
             $display("  *** ALL CONTROLLER TESTS PASSED ***");
         else
-            $display("  *** SOME CONTROLLER TESTS FAILED ***");
+            $fatal(1, "%0d controller checks failed", fail_count);
         $display("==========================================");
 
         $finish;
     end
 
+    /* verilator lint_on WIDTH */
 endmodule

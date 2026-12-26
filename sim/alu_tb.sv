@@ -153,7 +153,7 @@ module alu_tb;
         if (fail_count == 0)
             $display("  *** ALL TESTS PASSED ***");
         else
-            $display("  *** SOME TESTS FAILED ***");
+            $fatal(1, "%0d checks failed", fail_count);
         $display("==========================================");
 
         $finish;

@@ -73,116 +73,91 @@ module controller (
         branch_type = BR_EQ;
         jump        = 1'b0;
 
+        // 未实现的 opcode 和保留的子编码都不写寄存器或存储器，
+        // 不发起读操作或改变控制流。此核没有异常入口，PC 顺序前进。
         case (instr_type)
-
-            // ---------------- R-type ----------------
             INST_R: begin
-                reg_write  = 1'b1;
-                alu_b_sel  = ALU_B_RS2;
-                alu_a_sel  = ALU_A_RS1;
-                alu_op     = decode_r_op(funct3, funct7);
+                alu_b_sel = ALU_B_RS2;
+                alu_op    = decode_r_op(funct3, funct7);
+                // funct7=0100000 只允许 SUB 和 SRA，排除 M 扩展等编码。
+                reg_write = (funct7 == 7'b0000000) ||
+                            (funct7 == 7'b0100000 &&
+                             (funct3 == 3'b000 || funct3 == 3'b101));
             end
 
-            // ---------------- I-type (立即数 ALU 运算) ----------------
             INST_I: begin
-                reg_write  = 1'b1;
-                alu_b_sel  = ALU_B_IMM;       // imm_type 保持默认 IMM_I
-                alu_a_sel  = ALU_A_RS1;
-                alu_op     = decode_i_op(funct3, funct7);
+                alu_op = decode_i_op(funct3, funct7);
+                // 非移位指令的高七位属于立即数，不能按 funct7 检查。
+                case (funct3)
+                    3'b001: reg_write = (funct7 == 7'b0000000);
+                    3'b101: reg_write = (funct7 == 7'b0000000 ||
+                                         funct7 == 7'b0100000);
+                    default: reg_write = 1'b1;
+                endcase
             end
 
-            // ---------------- Load ----------------
             INST_LOAD: begin
-                reg_write   = 1'b1;
-                mem_read    = 1'b1;
-                mem_write   = 1'b0;
-                mem_unsigned= 1'b0;
-                wb_sel      = WB_MEM;         // 结果写回来自存储器
-                alu_a_sel   = ALU_A_RS1;
-                alu_b_sel   = ALU_B_IMM;      // 地址 = rs1 + imm
-                alu_op      = ALU_ADD;
-                imm_type    = IMM_I;
+                wb_sel = WB_MEM;
                 case (funct3)
-                    3'b000: mem_size = MEM_BYTE;            // LB
-                    3'b001: mem_size = MEM_HALF;            // LH
-                    3'b010: mem_size = MEM_WORD;            // LW
-                    3'b100: begin mem_size = MEM_BYTE; mem_unsigned = 1'b1; end // LBU
-                    3'b101: begin mem_size = MEM_HALF; mem_unsigned = 1'b1; end // LHU
+                    3'b000, 3'b100: begin mem_read = 1; mem_size = MEM_BYTE; end
+                    3'b001, 3'b101: begin mem_read = 1; mem_size = MEM_HALF; end
+                    3'b010:         begin mem_read = 1; mem_size = MEM_WORD; end
+                    default: ;
                 endcase
+                mem_unsigned = funct3[2] && mem_read;
+                reg_write    = mem_read;
             end
 
-            // ---------------- Store ----------------
             INST_STORE: begin
-                reg_write  = 1'b0;             // 不写回
-                mem_write  = 1'b1;
-                mem_read   = 1'b0;
-                alu_a_sel  = ALU_A_RS1;
-                alu_b_sel  = ALU_B_IMM;        // 地址 = rs1 + imm
-                alu_op     = ALU_ADD;
-                imm_type   = IMM_S;
+                imm_type = IMM_S;
                 case (funct3)
-                    3'b000: mem_size = MEM_BYTE;            // SB
-                    3'b001: mem_size = MEM_HALF;            // SH
-                    3'b010: mem_size = MEM_WORD;            // SW
+                    3'b000: begin mem_write = 1; mem_size = MEM_BYTE; end
+                    3'b001: begin mem_write = 1; mem_size = MEM_HALF; end
+                    3'b010: begin mem_write = 1; mem_size = MEM_WORD; end
+                    default: ;
                 endcase
-                // mem_unsigned 对 store 无意义，保持默认 0
             end
 
-            // ---------------- Branch ----------------
             INST_BRANCH: begin
-                branch      = 1'b1;
-                branch_type = branch_type_t'(funct3);   // 与 funct3 对齐
-                alu_a_sel   = ALU_A_RS1;
-                alu_b_sel   = ALU_B_RS2;        // ALU 只做比较
-                imm_type    = IMM_B;            // 目标地址由 datapath 专用加法器 PC+imm 算
-                case (branch_type)
-                    BR_EQ, BR_NE:   alu_op = ALU_SUB;   // 看 zero 标志
-                    BR_LT, BR_GE:   alu_op = ALU_SLT;   // 有符号小于
-                    BR_LTU, BR_GEU: alu_op = ALU_SLTU;  // 无符号小于
+                alu_b_sel = ALU_B_RS2;
+                imm_type  = IMM_B;
+                case (funct3)
+                    BR_EQ,  BR_NE:  begin branch = 1; alu_op = ALU_SUB; end
+                    BR_LT,  BR_GE:  begin branch = 1; alu_op = ALU_SLT; end
+                    BR_LTU, BR_GEU: begin branch = 1; alu_op = ALU_SLTU; end
+                    default: ;
                 endcase
+                if (branch) branch_type = branch_type_t'(funct3);
             end
 
-            // ---------------- JAL ----------------
             INST_JAL: begin
                 reg_write = 1'b1;
-                wb_sel    = WB_PC4;            // rd 回写 PC+4 (link)
+                wb_sel    = WB_PC4;
                 jump      = 1'b1;
-                alu_a_sel = ALU_A_PC;          // 目标 = PC + imm
-                alu_b_sel = ALU_B_IMM;
-                alu_op    = ALU_ADD;
+                alu_a_sel = ALU_A_PC;
                 imm_type  = IMM_J;
             end
 
-            // ---------------- JALR ----------------
             INST_JALR: begin
-                reg_write = 1'b1;
-                wb_sel    = WB_PC4;            // rd 回写 PC+4 (link)
-                jump      = 1'b1;
-                alu_a_sel = ALU_A_RS1;         // 目标 = rs1 + imm (I-type!)
-                alu_b_sel = ALU_B_IMM;
-                alu_op    = ALU_ADD;
-                imm_type  = IMM_I;             // JALR 用 I 格式立即数
+                if (funct3 == 3'b000) begin
+                    reg_write = 1'b1;
+                    wb_sel    = WB_PC4;
+                    jump      = 1'b1;
+                end
             end
 
-            // ---------------- LUI ----------------
             INST_LUI: begin
                 reg_write = 1'b1;
-                alu_b_sel = ALU_B_IMM;
-                alu_op    = ALU_COPY_B;        // 结果 = u_imm（已 <<12）
+                alu_op    = ALU_COPY_B;
                 imm_type  = IMM_U;
-                // alu_a 无关，保持默认；wb_sel 默认 WB_ALU
             end
 
-            // ---------------- AUIPC ----------------
             INST_AUIPC: begin
                 reg_write = 1'b1;
                 alu_a_sel = ALU_A_PC;
-                alu_b_sel = ALU_B_IMM;
-                alu_op    = ALU_ADD;           // 结果 = PC + imm
                 imm_type  = IMM_U;
             end
 
-            // ---------------- INVALID / others：什么都不做，走默认值 ----------------
             default: ;
         endcase
     end

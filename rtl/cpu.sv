@@ -18,6 +18,7 @@ module cpu (
     output logic [31:0] dmem_addr,
     output logic [31:0] dmem_wdata,
     input  logic [31:0] dmem_rdata,
+    output logic        dmem_re,
     output logic        dmem_we,
     output logic [ 3:0] dmem_be
 );
@@ -28,7 +29,6 @@ module cpu (
     logic [4:0]  rs1;
     logic [4:0]  rs2;
     logic [4:0]  rd;
-    logic [6:0]  opcode;
     logic [2:0]  funct3;
     logic [6:0]  funct7;
     instr_type_t instr_type;
@@ -58,7 +58,7 @@ module cpu (
         .rs1        (rs1),
         .rs2        (rs2),
         .rd         (rd),
-        .opcode     (opcode),
+        .opcode     (),
         .funct3     (funct3),
         .funct7     (funct7),
         .instr_type (instr_type)
@@ -127,6 +127,7 @@ module cpu (
         .dmem_addr   (dmem_addr),
         .dmem_wdata  (dmem_wdata),
         .dmem_rdata  (dmem_rdata),
+        .dmem_re     (dmem_re),
         .dmem_we     (dmem_we),
         .dmem_be     (dmem_be)
     );

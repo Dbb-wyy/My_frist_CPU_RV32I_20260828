@@ -56,14 +56,7 @@ module uart_tx_tb;
     // 4. 产生时钟
     //============================================================
 
-    // 时钟周期 = 10 ns，频率 = 100 MHz
-    //
-    // 注意：
-    // 这里的实际仿真时钟周期是 10 ns。
-    // UART 模块内部使用参数 CLK_FREQ_HZ 计算波特率分频。
-    // 因此，参数必须和实际仿真时钟频率匹配！
-    //
-    // 为了让 1 MHz 参数正确，下面改用 500 ns 半周期。
+    // 时钟周期 1000 ns，与 1 MHz 参数匹配。
     always #500 clk = ~clk;
 
     //============================================================
@@ -193,66 +186,13 @@ module uart_tx_tb;
         // -------------------------------------------------------
 
         // 注意：UART 是最低有效位（LSB）先发送。
-        for (i = 0; i < 8; i = i + 1) begin
-            // 从起始位中心走到下一个 bit 的中心，
-            // 每次跨越一个完整 bit 周期。
-            repeat (CLKS_PER_BIT) @(posedge clk);
-            #1;
+        for (i = 0; i < 8; i = i + 1)
+            check_uart_bit(test_data[i], i);
 
-            if (tx !== test_data[i]) begin
-                $error(
-                    "FAIL: Data bit %0d, expected=%b, actual=%b",
-                    i, test_data[i], tx
-                );
-                $fatal(1, "UART TX test FAILED");
-            end
-
-            $display(
-                "PASS: Data bit %0d = %b",
-                i, tx
-            );
-        end
-
-        // -------------------------------------------------------
-        // 测试 5：检查停止位
-        // -------------------------------------------------------
-
-        // 数据位 7 的采样点之后，再过一个 bit 周期，
-        // 应当到达停止位的中心。
-        repeat (CLKS_PER_BIT) @(posedge clk);
-        #1;
-
-        if (tx !== 1'b1) begin
-            $fatal(1, "FAIL: Stop bit should be HIGH");
-        end
-
-        $display("PASS: Stop bit = 1");
-
-        // -------------------------------------------------------
-        // 测试 6：检查发送完成状态
-        // -------------------------------------------------------
-
-        // 等待 TC 拉高，设置超时防止仿真一直卡住。
-        fork
-            begin
-                wait (tc === 1'b1);
-            end
-
-            begin
-                repeat (CLKS_PER_BIT * 3) @(posedge clk);
-                #1;
-
-                if (tc !== 1'b1) begin
-                    $fatal(
-                        1,
-                        "FAIL: Timeout waiting for TC to become HIGH"
-                    );
-                end
-            end
-        join_any
-
-        disable fork;
-
+        // 停止位中心时帧还没有结束。
+        check_uart_bit(1'b1, 8);
+        if (tc !== 1'b0) $fatal(1, "TC rose during stop bit");
+        repeat (CLKS_PER_BIT / 2) @(posedge clk);
         #1;
 
         if (txe !== 1'b1) begin
@@ -289,7 +229,7 @@ module uart_tx_tb;
     // 如果模块卡死或没有产生预期的 TX 下降沿，
     // 避免仿真无限运行。
     initial begin
-        #100_000_000;
+        repeat (1000) @(posedge clk);
         $fatal(1, "FAIL: Global simulation timeout");
     end
 
