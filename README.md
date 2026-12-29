@@ -34,8 +34,8 @@ After : 1 2 3 4 5 6 7 8 9
 Check : PASS
 ```
 
-串口实际字节流以一组 CRLF 起始，每行也以 CRLF 结束。程序上电或复位后输出一次，
-排序自检通过时返回 `0x600D`。
+串口实际字节流以一组 CRLF 起始，每行也以 CRLF 结束。加载冒泡排序位流后，程序从复位入口启动并输出一次，
+排序自检通过时返回 `0x600D`。本次板测验证的是 JTAG 加载后的输出。
 
 ### 回归覆盖
 
@@ -65,8 +65,8 @@ RX 模块测试涵盖短起始脉冲、完整帧、溢出保留旧字节、停�
 `ORE` 表示新帧到达时接收缓冲已满，旧字节保留，新字节丢弃。
 这两个错误位保持到复位或软件在 STATUS 的对应位写 1。若清除和新错误同拍，新错误优先。
 
-C 启动代码从 ROM 拷贝 `.data` 到 RAM，清零 `.bss`，设置栈顶
-`0x1000_2000`，调用 `main`，将返回码写入 `x31` 后停在自跳转。
+C 启动代码先设置栈顶 `0x1000_2000`，再从 ROM 拷贝 `.data` 到 RAM、
+清零 `.bss`、调用 `main`，最后把返回码写入 `x31` 并停在自跳转。
 链接脚本和启动代码在 [Test/test_C](Test/test_C/)。指令与只读数据用
 `objcopy -O verilog --verilog-data-width 4` 生成 ROM 的 32 位字镜像。
 综合用 `PROGRAM_HEX` 指定镜像，批量仿真用 `+HEX=` 覆盖该参数。
@@ -90,7 +90,8 @@ mkdir -p build/vivado
 (cd build/vivado && vivado -mode batch -source ../../scripts/bitstream.tcl)
 ```
 
-用 RX 回传程序可以检查双向设计的离线实现。
+以下两种双向构建均使用 `make -C Test/test_C` 生成的
+`build/c/test_uart_rx.hex`。可先用回传程序检查双向设计的离线实现。
 
 ```sh
 mkdir -p build/vivado-rx
@@ -131,6 +132,7 @@ mkdir -p build/vivado-board-rx
   总线和流水线属于后续扩展。
 - 历史板测记录为 Artix-7 每秒发送一次 `Hello World!`。2026-12-27 通过 JTAG
   下载第一代冒泡排序位流，CH340 实测串口输出与仿真逐字节一致。
-  双向位流也在板载串口通过了 `0x96`、`0x21` 回传测试。详见 [验收记录](docs/validation.md)。
+  双向位流也在板载串口通过了 `0x96`、`0x21` 回传测试。物理复位键和冷上电
+  自启动尚未做板测。详见 [验收记录](docs/validation.md)。
 - [开发计划](Plan/plan_dev.md) 保留原始里程碑。原有 [模块讲解](docs/By_ai/)
-  记录早期版本，当前接口和复现步骤以本页为准。
+  按当前源码校对，构建和复现步骤集中在本页。

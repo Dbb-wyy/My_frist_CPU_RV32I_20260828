@@ -41,7 +41,7 @@ RX T20 后布局布线生成。两份位流均有配置电压属性 `CFGBVS-1` �
 `Check : PASS`。本地证据为 `build/board/jtag.log` 和
 `build/board/bubble-uart.txt`。
 
-达芬奇 Lite 的板载 CH340 串口使用 T20 接收、W21 发送。板上加载
+达芬奇 Lite 上，FPGA 通过 T20 从板载 CH340 接收，通过 W21 向 CH340 发送。板上加载
 `test_uart_rx_dual.bit` 后，电脑发送 `0x96` 和 `0x21`，
 FPGA 依次回传这两个字节，未收到额外字节。日志和串口采集分别在
 `build/board/jtag-rx.log` 和 `build/board/uart-rx.bin`。
